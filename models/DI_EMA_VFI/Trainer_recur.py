@@ -4,16 +4,16 @@ import os.path as osp
 from torch.nn.parallel import DistributedDataParallel as DDP
 from torch.optim import AdamW
 from model.loss import LapLoss
-
-from config_recur import *
+from model.flow_recur_estimation import MultiScaleFlow
+from config_recur import MODEL_CONFIG, feature_recur_extractor
 
 
 class Model:
     def __init__(self, local_rank, device: str):
         self.device = device
-        backbonetype, multiscaletype = MODEL_CONFIG['MODEL_TYPE']
+        backbonetype = feature_recur_extractor
         backbonecfg, multiscalecfg = MODEL_CONFIG['MODEL_ARCH']
-        self.net = multiscaletype(backbonetype(**backbonecfg), **multiscalecfg)
+        self.net = MultiScaleFlow(backbone=backbonetype(**backbonecfg), device=self.device, **multiscalecfg)
         self.name = MODEL_CONFIG['LOGNAME']
         self.to_device()
 

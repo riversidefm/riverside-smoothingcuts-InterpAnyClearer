@@ -45,10 +45,11 @@ class Head(nn.Module):
 
 
 class MultiScaleFlow(nn.Module):
-    def __init__(self, backbone, **kargs):
+    def __init__(self, backbone, device, **kargs):
         super(MultiScaleFlow, self).__init__()
         self.flow_num_stage = len(kargs['hidden_dims'])
         self.feature_bone = backbone
+        self.device = device
         self.block = nn.ModuleList(
             [Head(kargs['motion_dims'][-1 - i] * kargs['depths'][-1 - i] + kargs['embed_dims'][-1 - i],
                   kargs['scales'][-1 - i],
@@ -62,8 +63,8 @@ class MultiScaleFlow(nn.Module):
         y1 = []
         B = xs[0].size(0) // 2
         for x in xs:
-            y0.append(warp(x[:B], flow[:, 0:2]))
-            y1.append(warp(x[B:], flow[:, 2:4]))
+            y0.append(warp(x[:B], flow[:, 0:2], device=self.device))
+            y1.append(warp(x[B:], flow[:, 2:4], device=self.device))
             flow = F.interpolate(flow, scale_factor=0.5, mode="bilinear", align_corners=False,
                                  recompute_scale_factor=False) * 0.5
         return y0, y1
@@ -80,8 +81,8 @@ class MultiScaleFlow(nn.Module):
             size = mf[-1 - i][:B].shape[-2:]
             t = F.interpolate(timestep, size=size, mode="bilinear", align_corners=False)
             if flow != None:
-                warped_img0 = warp(img0, flow[:, :2])
-                warped_img1 = warp(img1, flow[:, 2:4])
+                warped_img0 = warp(img0, flow[:, :2], device=self.device)
+                warped_img1 = warp(img1, flow[:, 2:4], device=self.device)
                 flow_, mask_ = self.block[i](
                     torch.cat([t * mf[-1 - i][:B], (1 - t) * mf[-1 - i][B:], af[-1 - i][:B], af[-1 - i][B:]], 1),
                     torch.cat((img0, img1, warped_img0, warped_img1, mask), 1),
@@ -100,8 +101,8 @@ class MultiScaleFlow(nn.Module):
 
     def coraseWarp_and_Refine(self, imgs, af, flow, mask):
         img0, img1 = imgs[:, :3], imgs[:, 3:6]
-        warped_img0 = warp(img0, flow[:, :2])
-        warped_img1 = warp(img1, flow[:, 2:4])
+        warped_img0 = warp(img0, flow[:, :2], device=self.device)
+        warped_img1 = warp(img1, flow[:, 2:4], device=self.device)
         c0, c1 = self.warp_features(af, flow)
         tmp = self.unet(img0, img1, warped_img0, warped_img1, mask, flow, c0, c1)
         res = tmp[:, :3] * 2 - 1
@@ -140,8 +141,8 @@ class MultiScaleFlow(nn.Module):
                     torch.cat((img0, img1), 1), None)
             mask_list.append(torch.sigmoid(mask))
             flow_list.append(flow)
-            warped_img0 = warp(img0, flow[:, :2])
-            warped_img1 = warp(img1, flow[:, 2:4])
+            warped_img0 = warp(img0, flow[:, :2], device=self.device)
+            warped_img1 = warp(img1, flow[:, 2:4], device=self.device)
             merged.append(warped_img0 * mask_list[i] + warped_img1 * (1 - mask_list[i]))
 
         c0, c1 = self.warp_features(af, flow)

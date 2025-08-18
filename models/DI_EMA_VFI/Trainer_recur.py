@@ -3,23 +3,23 @@ import torch.nn.functional as F
 import os.path as osp
 from torch.nn.parallel import DistributedDataParallel as DDP
 from torch.optim import AdamW
-from model.loss import *
-from model.warplayer import warp
+from model.loss import LapLoss
 
 from config_recur import *
 
 
 class Model:
-    def __init__(self, local_rank):
+    def __init__(self, local_rank, device: str):
+        self.device = device
         backbonetype, multiscaletype = MODEL_CONFIG['MODEL_TYPE']
         backbonecfg, multiscalecfg = MODEL_CONFIG['MODEL_ARCH']
         self.net = multiscaletype(backbonetype(**backbonecfg), **multiscalecfg)
         self.name = MODEL_CONFIG['LOGNAME']
-        self.device()
+        self.to_device()
 
         # train
         self.optimG = AdamW(self.net.parameters(), lr=2e-4, weight_decay=1e-4)
-        self.lap = LapLoss()
+        self.lap = LapLoss(device=self.device)
         if local_rank != -1:
             self.net = DDP(self.net, device_ids=[local_rank], output_device=local_rank)
 
@@ -29,8 +29,8 @@ class Model:
     def eval(self):
         self.net.eval()
 
-    def device(self):
-        self.net.to(torch.device("cuda"))
+    def to_device(self):
+        self.net.to(self.device)
 
     def load_model(self, log_path='./ckpt', name=None, rank=0):
         def convert(param):
